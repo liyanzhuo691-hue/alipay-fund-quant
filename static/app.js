@@ -19,13 +19,16 @@ window.App = (function () {
     lastCompare: null,
     lastDrawerFund: null,
     lastAdvisor: null,
+    lastNews: null,
+    newsSector: "全部",
     ssImages: [],
     ssParsed: [],
   };
 
   const VIEW_META = {
     overview: ["市场总览", "A股宽基基准、板块动量与基金风险收益分布"],
-    advisor: ["每日调仓与消息", "融合量化技术面 × 风险费率纪律 × 每日财经消息"],
+    advisor: ["每日调仓建议", "融合量化技术面 × 风险费率纪律 × 每日财经消息"],
+    news: ["财经快讯", "新浪7×24 / 东方财富实时快讯、赛道标签与情绪筛选"],
     funds: ["智能选基", "多因子百分位打分 · 贴合支付宝公募基金筛选"],
     stocks: ["A股选股 / 以股选基", "多因子价值/质量/成长/动量筛选与重仓基金反查"],
     backtest: ["定投回测与费率", "普通定投 vs 均线智能定投 vs 止盈定投 & A/C类盈亏平衡"],
@@ -100,15 +103,18 @@ window.App = (function () {
   async function switchView(view) {
     state.view = view;
     document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
+    document.querySelectorAll(".m-tab").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
     document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === "view-" + view));
     const [t, d] = VIEW_META[view] || ["", ""];
     $("topbar-title").textContent = t;
     $("topbar-desc").textContent = d;
+    if (window.innerWidth <= 780) window.scrollTo({ top: 0, behavior: "instant" });
 
     // Lazy load or redraw charts after container becomes visible
     requestAnimationFrame(async () => {
       if (view === "overview") await renderOverview();
       else if (view === "advisor") await loadAdvisor();
+      else if (view === "news") await loadNewsPage();
       else if (view === "funds") { if (!state.fundList.length) await runFundScreen(); }
       else if (view === "stocks") { if (!state.stockList.length) await runStockScreen(); }
       else if (view === "backtest") {
@@ -1029,7 +1035,106 @@ window.App = (function () {
 
   async function deleteCustomNews(idx) {
     await api("/api/news/custom", { method: "POST", body: JSON.stringify({ action: "delete", index: idx }) });
-    await loadAdvisor();
+    if (state.view === "news") await loadNewsPage();
+    else await loadAdvisor();
+  }
+
+  // ---------------- STANDALONE NEWS FLASH PAGE ----------------
+  async function loadNewsPage(refresh = false) {
+    const data = refresh
+      ? await api("/api/news/refresh", { method: "POST", body: "{}" })
+      : await api("/api/news");
+    state.lastNews = data;
+    if (refresh && data.message) toast(data.message, data.source === "live" ? "ok" : "info");
+    renderNewsPage();
+  }
+
+  function renderNewsPage() {
+    const data = state.lastNews;
+    if (!data) return;
+    const srcMap = { live: "实时公开快讯", cache: "本地缓存快讯", demo: "示例快讯" };
+    $("news-page-badge").textContent = `${srcMap[data.source] || data.source} · 更新于 ${data.last_updated || ""}` + (data.message ? ` · ${data.message}` : "");
+
+    const items = data.items || [];
+    const bullCnt = items.filter((x) => x.sentiment === "利好" || x.sentiment === "偏多").length;
+    const bearCnt = items.filter((x) => x.sentiment === "利空" || x.sentiment === "偏空").length;
+    const neutCnt = items.length - bullCnt - bearCnt;
+
+    $("news-page-kpis").innerHTML = `
+      <div class="kpi-card">
+        <div class="kpi-label"><span>快讯总数</span><span>含手动 ${data.custom_count || 0}</span></div>
+        <div class="kpi-val num">${items.length} 条</div>
+        <div class="kpi-sub">新浪7×24 + 东方财富</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>利好 / 偏多</span><span>偏暖</span></div>
+        <div class="kpi-val num up">${bullCnt} 条</div>
+        <div class="kpi-sub">情绪偏积极</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>偏空 / 利空</span><span>注意</span></div>
+        <div class="kpi-val num down">${bearCnt} 条</div>
+        <div class="kpi-sub">留意波动风险</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>中性资讯</span><span>宏观/常规</span></div>
+        <div class="kpi-val num">${neutCnt} 条</div>
+        <div class="kpi-sub">保持跟踪</div>
+      </div>
+    `;
+
+    // Sector sentiment pills
+    const secEntries = Object.entries(data.sector_summary || {}).sort((a, b) => b[1].count - a[1].count);
+    $("news-sector-pills").innerHTML =
+      `<button class="pill ${state.newsSector === "全部" ? "active" : ""}" data-sec="全部">全部 (${items.length})</button>` +
+      secEntries.map(([sec, s]) => {
+        const icon = s.label === "利好" || s.label === "偏多" ? "▲" : s.label === "利空" || s.label === "偏空" ? "▼" : "•";
+        const cls = s.label === "利好" || s.label === "偏多" ? "up" : s.label === "利空" || s.label === "偏空" ? "down" : "dim";
+        return `<button class="pill ${state.newsSector === sec ? "active" : ""}" data-sec="${esc(sec)}">${esc(sec)} <span class="${cls}">${icon}</span> (${s.count})</button>`;
+      }).join("");
+    $("news-sector-pills").querySelectorAll(".pill").forEach((btn) => {
+      btn.onclick = () => {
+        state.newsSector = btn.dataset.sec;
+        renderNewsPage();
+      };
+    });
+
+    // Apply filters
+    const kw = ($("news-search")?.value || "").trim().toLowerCase();
+    const sentF = $("news-sent-filter")?.value || "全部";
+    const filtered = items.filter((it) => {
+      if (state.newsSector !== "全部" && !(it.sectors || []).includes(state.newsSector)) return false;
+      if (sentF === "bull" && !(it.sentiment === "利好" || it.sentiment === "偏多")) return false;
+      if (sentF === "bear" && !(it.sentiment === "利空" || it.sentiment === "偏空")) return false;
+      if (sentF === "neutral" && it.sentiment !== "中性") return false;
+      if (kw && !`${it.title} ${it.summary} ${(it.sectors || []).join(" ")}`.toLowerCase().includes(kw)) return false;
+      return true;
+    });
+
+    $("news-filtered-count").textContent = `(当前展示 ${filtered.length} / ${items.length} 条)`;
+    $("news-full-list").innerHTML = filtered.length ? filtered.map((it) => {
+      const origIdx = items.indexOf(it);
+      const isBull = it.sentiment === "利好" || it.sentiment === "偏多";
+      const isBear = it.sentiment === "利空" || it.sentiment === "偏空";
+      const isCustom = it.source === "手动录入";
+      const sCls = isBull ? "sig-hot" : isBear ? "sig-safe" : "sig-neutral";
+      const cardCls = isCustom ? "custom" : isBull ? "bull" : isBear ? "bear" : "";
+      return `
+        <div class="news-item ${cardCls}">
+          <div class="news-title">
+            ${it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener">${esc(it.title)}</a>` : esc(it.title)}
+          </div>
+          ${it.summary ? `<div class="dim" style="font-size:12px;margin-top:4px;line-height:1.45;">${esc(it.summary)}</div>` : ""}
+          <div class="news-meta">
+            <span class="signal-tag ${sCls}">${esc(it.sentiment)}</span>
+            ${(it.sectors || []).map((sc) => `<span class="code-tag">${esc(sc)}</span>`).join("")}
+            <span>${esc(it.source)}</span>
+            <span class="num">${esc(it.time || "")}</span>
+            ${isCustom ? `<button class="btn btn-ghost btn-sm" style="margin-left:auto;color:var(--up);" onclick="window.App.deleteCustomNews(${origIdx})">删除</button>` : ""}
+          </div>
+        </div>
+      `;
+    }).join("") : `<div class="muted" style="padding:28px;text-align:center;">没有符合筛选条件的快讯。</div>`;
   }
 
   // ---------------- SCREENSHOT UPLOAD & OCR ----------------
@@ -1223,6 +1328,47 @@ window.App = (function () {
     document.querySelectorAll(".nav-item").forEach((btn) => {
       btn.onclick = () => switchView(btn.dataset.view);
     });
+    document.querySelectorAll(".m-tab").forEach((btn) => {
+      btn.onclick = () => switchView(btn.dataset.view);
+    });
+
+    // Standalone News Page events
+    if ($("btn-news-page-refresh")) {
+      $("btn-news-page-refresh").onclick = async () => {
+        const b = $("btn-news-page-refresh");
+        b.disabled = true; b.textContent = "⏳ 拉取中...";
+        try { await loadNewsPage(true); }
+        catch (e) { toast(e.message, "err"); }
+        finally { b.disabled = false; b.textContent = "🔄 刷新实时快讯"; }
+      };
+      $("btn-news-to-advisor").onclick = () => switchView("advisor");
+      $("news-search").oninput = renderNewsPage;
+      $("news-sent-filter").onchange = renderNewsPage;
+      $("btn-news-reset-filter").onclick = () => {
+        state.newsSector = "全部";
+        $("news-search").value = "";
+        $("news-sent-filter").value = "全部";
+        renderNewsPage();
+      };
+      $("btn-np-add-custom").onclick = async () => {
+        const title = $("np-custom-title").value.trim();
+        if (!title) { toast("请输入消息内容", "err"); return; }
+        try {
+          await api("/api/news/custom", {
+            method: "POST",
+            body: JSON.stringify({
+              action: "add",
+              title,
+              sector: $("np-custom-sector").value,
+              sentiment: $("np-custom-sent").value,
+            }),
+          });
+          $("np-custom-title").value = "";
+          toast("已发布消息并同步至每日建议", "ok");
+          await loadNewsPage(false);
+        } catch (e) { toast(e.message, "err"); }
+      };
+    }
 
     $("btn-theme-toggle").onclick = () => {
       document.body.classList.toggle("light");
