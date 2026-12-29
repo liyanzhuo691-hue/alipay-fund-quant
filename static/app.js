@@ -1142,6 +1142,32 @@ window.App = (function () {
     $("ss-modal-bg").classList.add("open");
   }
 
+  function compressImageToDataUrl(file, maxWidth = 900, quality = 0.8) {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+          const cw = Math.round(img.width * scale);
+          const ch = Math.round(img.height * scale);
+          const canvas = document.createElement("canvas");
+          canvas.width = cw;
+          canvas.height = ch;
+          const ctx = canvas.getContext("2d");
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, cw, ch);
+          ctx.drawImage(img, 0, 0, cw, ch);
+          resolve(canvas.toDataURL("image/jpeg", quality));
+        };
+        img.onerror = () => resolve(e.target.result);
+        img.src = e.target.result;
+      };
+      reader.onerror = () => resolve("");
+      reader.readAsDataURL(file);
+    });
+  }
+
   function handleScreenshotFiles(fileList) {
     const files = Array.from(fileList || []).filter((f) => f.type.startsWith("image/")).slice(0, 5);
     if (!files.length) return;
@@ -1150,22 +1176,18 @@ window.App = (function () {
     $("ss-preview-wrap").innerHTML = "";
     $("btn-ss-apply-merge").disabled = true;
     $("btn-ss-apply-replace").disabled = true;
-    let done = 0;
-    files.forEach((file) => {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const dataUrl = e.target.result;
-        state.ssImages.push(dataUrl);
+    $("btn-ss-parse").disabled = true;
+    $("ss-status").textContent = `正在压缩优化 ${files.length} 张截图...`;
+
+    Promise.all(files.map((f) => compressImageToDataUrl(f, 900, 0.8))).then((urls) => {
+      state.ssImages = urls.filter(Boolean);
+      state.ssImages.forEach((dataUrl) => {
         const img = document.createElement("img");
         img.src = dataUrl;
         $("ss-thumbs").appendChild(img);
-        done++;
-        if (done === files.length) {
-          $("btn-ss-parse").disabled = false;
-          $("ss-status").textContent = `已选择 ${files.length} 张截图，点击「开始识别截图」`;
-        }
-      };
-      reader.readAsDataURL(file);
+      });
+      $("btn-ss-parse").disabled = !state.ssImages.length;
+      $("ss-status").textContent = `已准备 ${state.ssImages.length} 张截图（已自动压缩加速），点击「开始识别截图」`;
     });
   }
 
@@ -1449,14 +1471,26 @@ window.App = (function () {
       if (!state.ssImages.length) return;
       const btn = $("btn-ss-parse");
       btn.disabled = true;
-      $("ss-status").textContent = "⏳ 正在识别截图中，请稍候...";
+      const merged = [];
+      const seen = new Set();
+      let engineLabel = "中文 OCR";
       try {
-        const res = await api("/api/portfolio/import-screenshot", {
-          method: "POST",
-          body: JSON.stringify({ images: state.ssImages }),
-        });
-        state.ssParsed = res.items || [];
-        $("ss-status").textContent = `${res.message}（引擎：${res.engine === "windows_local_ocr" ? "本机 Windows OCR" : res.engine}）`;
+        for (let i = 0; i < state.ssImages.length; i++) {
+          $("ss-status").textContent = `⏳ 正在识别第 ${i + 1} / ${state.ssImages.length} 张截图，云端免费版可能需 10~30 秒...`;
+          const res = await api("/api/portfolio/import-screenshot", {
+            method: "POST",
+            body: JSON.stringify({ images: [state.ssImages[i]] }),
+          });
+          engineLabel = res.engine === "windows_local_ocr" ? "本机 Windows OCR" : res.engine === "tesseract_local_ocr" ? "云端 Tesseract OCR" : res.engine;
+          for (const it of res.items || []) {
+            const key = it.code || it.raw_name;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            merged.push(it);
+          }
+        }
+        state.ssParsed = merged;
+        $("ss-status").textContent = `✅ 共识别 ${state.ssImages.length} 张截图、匹配 ${merged.length} 只基金（引擎：${engineLabel}），请核对后导入。`;
         renderSsPreviewTable();
       } catch (e) {
         $("ss-status").textContent = "识别出错：" + e.message;
