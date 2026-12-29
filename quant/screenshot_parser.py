@@ -139,18 +139,30 @@ def _run_windows_ocr(image_path: str) -> Dict[str, Any]:
 
 
 def _run_tesseract_ocr(image_path: str) -> Dict[str, Any]:
-    """Linux/cloud fallback using tesseract CLI (chi_sim+eng) TSV bounding boxes."""
+    """Linux/cloud fallback using tesseract CLI (chi_sim+eng) TSV bounding boxes.
+
+    Uses OMP_THREAD_LIMIT=1 and --psm 11 (sparse text) for much faster execution
+    on low-vCPU cloud containers (e.g. Render free tier 0.1 vCPU).
+    """
     tess = shutil.which("tesseract")
     if not tess:
         raise RuntimeError("当前 Linux 环境未安装 Tesseract OCR，请在设置中配置 Gemini/OpenAI Vision API Key")
-    proc = subprocess.run(
-        [tess, image_path, "stdout", "-l", "chi_sim+eng", "--psm", "6", "tsv"],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="ignore",
-        timeout=30,
-    )
+    env = dict(os.environ)
+    env["OMP_THREAD_LIMIT"] = "1"
+    try:
+        proc = subprocess.run(
+            [tess, image_path, "stdout", "-l", "chi_sim", "--oem", "1", "--psm", "11", "tsv"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="ignore",
+            timeout=90,
+            env=env,
+        )
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(
+            "云端免费 OCR 超时（Render 免费版 CPU 算力极小）。建议：① 每次只传 1 张截图重试；② 在「⚙️ 设置」填入免费 Gemini Vision API Key（约 2 秒且识别率更高）。"
+        )
     if proc.returncode != 0:
         raise RuntimeError(proc.stderr.strip() or "Tesseract OCR 执行失败")
 
