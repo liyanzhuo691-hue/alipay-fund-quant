@@ -168,13 +168,13 @@ def get_daily_news(force_refresh: bool = False) -> Dict[str, Any]:
         live_items: List[Dict[str, Any]] = []
         errs = []
         try:
-            live_items.extend(_fetch_sina_7x24(24))
+            live_items.extend(_fetch_sina_7x24(40))
         except Exception as e:
-            errs.append(f"新浪7x24超时({type(e).__name__})")
+            errs.append(f"新浪7x24:{type(e).__name__}")
         try:
-            live_items.extend(_fetch_eastmoney_news(16))
+            live_items.extend(_fetch_eastmoney_news(30))
         except Exception as e:
-            errs.append(f"东方财富超时({type(e).__name__})")
+            errs.append(f"东方财富:{type(e).__name__}")
 
         if live_items:
             # Deduplicate by title prefix
@@ -185,20 +185,21 @@ def get_daily_news(force_refresh: bool = False) -> Dict[str, Any]:
                 if key not in seen:
                     seen.add(key)
                     dedup.append(it)
-            base_items = dedup[:40]
+            base_items = dedup[:60]
             source = "live"
             updated = _dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             save_news_cache({"last_updated": updated, "items": base_items})
-            msg = f"已实时拉取 {len(base_items)} 条今日财经快讯"
+            msg = f"已实时拉取 {len(base_items)} 条今日财经快讯" + (f"（部分源异常: {'、'.join(errs)}）" if errs else "")
         else:
+            err_detail = f"（{'、'.join(errs)}）" if errs else ""
             if cache.get("items"):
                 base_items = cache["items"]
                 source = "cache"
-                msg = "当前网络无法拉取实时新闻，已保持本地缓存快讯"
+                msg = f"当前无法拉取实时新闻{err_detail}，已保持本地缓存快讯"
             else:
                 base_items = _demo_daily_news()
                 source = "demo"
-                msg = "当前网络无法拉取实时新闻，已切换至示例财经快讯（你也可以手动添加今日消息）"
+                msg = f"当前无法拉取实时新闻{err_detail}，已展示示例快讯（可手动补充今日消息）"
     else:
         if cache.get("items"):
             base_items = cache["items"]
