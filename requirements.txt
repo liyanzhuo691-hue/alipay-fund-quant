@@ -1,0 +1,3 @@
+# Pure Python stdlib backend — no pip packages required!
+# Optional cloud OCR uses tesseract-ocr (chi_sim) installed via Dockerfile,
+# or Gemini / OpenAI Vision API via GEMINI_API_KEY / OPENAI_API_KEY env vars.
