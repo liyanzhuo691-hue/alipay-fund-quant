@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b101b" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="基金量化" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="apple-touch-icon" href="/icon.svg" />
+  <title>支付宝 A股基金量化工作台</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-logo">量</div>
+        <div>
+          <div class="brand-title">支付宝基金量化</div>
+          <div class="brand-sub">A股选基 · 选股 · 回测</div>
+        </div>
+      </div>
+
+      <nav class="nav-list">
+        <button class="nav-item active" data-view="overview">
+          <span class="nav-ico">📊</span>市场总览
+        </button>
+        <button class="nav-item" data-view="advisor">
+          <span class="nav-ico">🗓️</span>每日调仓与消息
+        </button>
+        <button class="nav-item" data-view="portfolio">
+          <span class="nav-ico">💼</span>持仓体检与穿透
+        </button>
+        <button class="nav-item" data-view="funds">
+          <span class="nav-ico">🎯</span>智能选基
+        </button>
+        <button class="nav-item" data-view="stocks">
+          <span class="nav-ico">🧭</span>A股选股 / 以股选基
+        </button>
+        <button class="nav-item" data-view="backtest">
+          <span class="nav-ico">⏳</span>定投回测与费率
+        </button>
+        <button class="nav-item" data-view="compare">
+          <span class="nav-ico">⚖️</span>基金对比
+          <span class="nav-badge" id="compare-badge">0</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-foot">
+        <div>提示：A股惯例 <b class="up">红涨</b> <b class="down">绿跌</b></div>
+        <div style="margin-top:4px;">支付宝无官方个人交易接口，数据来自天天基金/东方财富公开行情与本地持仓记录。</div>
+      </div>
+    </aside>
+
+    <!-- Main -->
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <div>
+            <h1 class="page-title" id="topbar-title">市场总览</h1>
+            <p class="page-desc" id="topbar-desc">A股宽基基准、板块动量与基金风险收益分布</p>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <span class="status-pill" id="data-source-pill">
+            <span class="status-dot"></span>
+            <span id="data-source-text">内置演示数据</span>
+          </span>
+          <button class="btn" id="btn-refresh-live" title="从天天基金/东方财富拉取最新公开净值">
+            🔄 刷新实时行情
+          </button>
+          <button class="btn" id="btn-theme-toggle" title="切换深色/浅色主题">🌓 主题</button>
+          <button class="btn" id="btn-logout" style="display:none;" title="退出登录">退出</button>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- View 1: Market Overview -->
+        <section class="view active" id="view-overview">
+          <div class="kpi-grid" id="overview-kpis"></div>
+
+          <div class="grid-12">
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title">板块动量热度（近3月均值）</h2>
+                <span class="card-sub">按支付宝常见赛道聚合</span>
+              </div>
+              <div class="chart-box" id="chart-sector-heat"></div>
+            </div>
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title">风险收益散点图（近1年）</h2>
+                <span class="card-sub">越靠左上角性价比越高 · 气泡大小=夏普 · 点击查看详情</span>
+              </div>
+              <div class="chart-box" id="chart-risk-scatter"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">我的自选基金速览</h2>
+              <button class="btn btn-sm" onclick="window.App.switchView('funds')">前往智能选基 →</button>
+            </div>
+            <div class="table-wrap" id="overview-watchlist"></div>
+          </div>
+
+          <div class="disclaimer">
+            免责声明：本工具仅用于量化研究、历史回测与持仓分析，不构成任何投资建议。公募基金过往业绩不代表未来表现，投资有风险，决策需谨慎。
+          </div>
+        </section>
+
+        <!-- View 2: Fund Screener -->
+        <section class="view" id="view-funds">
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">多因子智能选基</h2>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <input class="input" id="add-fund-code" placeholder="输入6位基金代码如 110022" style="width:185px;" />
+                <button class="btn btn-primary btn-sm" id="btn-add-fund">＋ 载入基金</button>
+                <button class="btn btn-sm" id="btn-toggle-fund-weights">⚙️ 因子权重</button>
+              </div>
+            </div>
+
+            <div class="preset-bar" id="fund-preset-bar"></div>
+
+            <div class="weight-grid" id="fund-weight-panel" style="display:none;">
+              <div class="slider-row">
+                <label>收益能力: <b id="fw-return-v">25</b></label>
+                <input type="range" min="0" max="60" value="25" id="fw-return" />
+              </div>
+              <div class="slider-row">
+                <label>风险调整(夏普/Alpha): <b id="fw-efficiency-v">30</b></label>
+                <input type="range" min="0" max="60" value="30" id="fw-efficiency" />
+              </div>
+              <div class="slider-row">
+                <label>风险控制(回撤/波动): <b id="fw-risk-v">20</b></label>
+                <input type="range" min="0" max="60" value="20" id="fw-risk" />
+              </div>
+              <div class="slider-row">
+                <label>动量趋势: <b id="fw-momentum-v">15</b></label>
+                <input type="range" min="0" max="60" value="15" id="fw-momentum" />
+              </div>
+              <div class="slider-row">
+                <label>费率与规模: <b id="fw-cost-v">10</b></label>
+                <input type="range" min="0" max="60" value="10" id="fw-cost" />
+              </div>
+            </div>
+
+            <div class="filter-bar">
+              <div class="field">
+                <label>关键词 / 代码 / 经理</label>
+                <input class="input" id="f-keyword" placeholder="搜索..." style="width:150px;" />
+              </div>
+              <div class="field">
+                <label>基金类型</label>
+                <select class="select" id="f-type"><option value="全部">全部</option></select>
+              </div>
+              <div class="field">
+                <label>赛道板块</label>
+                <select class="select" id="f-sector"><option value="全部">全部</option></select>
+              </div>
+              <div class="field">
+                <label>最低夏普</label>
+                <input class="input" id="f-min-sharpe" type="number" step="0.1" placeholder="不限" style="width:85px;" />
+              </div>
+              <div class="field">
+                <label>最大回撤上限(%)</label>
+                <input class="input" id="f-max-mdd" type="number" step="5" placeholder="如 30" style="width:100px;" />
+              </div>
+              <div class="field">
+                <label>年费率上限(%)</label>
+                <input class="input" id="f-max-fee" type="number" step="0.1" placeholder="如 1.2" style="width:95px;" />
+              </div>
+              <button class="btn btn-primary" id="btn-run-fund-screen">筛选评分</button>
+              <button class="btn" id="btn-reset-fund-filter">重置</button>
+            </div>
+
+            <div class="table-wrap" id="funds-table-wrap"></div>
+          </div>
+        </section>
+
+        <!-- View 3: A-Share Stock Screener -->
+        <section class="view" id="view-stocks">
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">A股多因子选股 & 以股选基</h2>
+              <span class="card-sub">支付宝无法直接买单股（如茅台一手十几万），可在此筛选好股票后一键查看重仓该股的公募基金</span>
+            </div>
+
+            <div class="preset-bar" id="stock-preset-bar"></div>
+
+            <div class="filter-bar">
+              <div class="field">
+                <label>股票代码 / 名称</label>
+                <input class="input" id="s-keyword" placeholder="如 茅台 / 300750" style="width:150px;" />
+              </div>
+              <div class="field">
+                <label>所属行业</label>
+                <select class="select" id="s-industry"><option value="全部">全部</option></select>
+              </div>
+              <div class="field">
+                <label>板块</label>
+                <select class="select" id="s-board"><option value="全部">全部</option></select>
+              </div>
+              <div class="field">
+                <label>最大 PE</label>
+                <input class="input" id="s-max-pe" type="number" placeholder="如 30" style="width:82px;" />
+              </div>
+              <div class="field">
+                <label>最低 ROE(%)</label>
+                <input class="input" id="s-min-roe" type="number" placeholder="如 15" style="width:88px;" />
+              </div>
+              <div class="field">
+                <label>最低股息率(%)</label>
+                <input class="input" id="s-min-div" type="number" step="0.5" placeholder="如 2" style="width:94px;" />
+              </div>
+              <button class="btn btn-primary" id="btn-run-stock-screen">运行选股</button>
+              <button class="btn" id="btn-reset-stock-filter">重置</button>
+            </div>
+
+            <div class="table-wrap" id="stocks-table-wrap"></div>
+          </div>
+        </section>
+
+        <!-- View 4: DCA Backtest & Fee Breakeven -->
+        <section class="view" id="view-backtest">
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">定投策略回测引擎（对比普通定投 / 均线智能定投 / 止盈定投 / 一次性买入）</h2>
+            </div>
+
+            <div class="filter-bar">
+              <div class="field">
+                <label>回测基金</label>
+                <select class="select" id="bt-code" style="min-width:210px;"></select>
+              </div>
+              <div class="field">
+                <label>每期基准金额(元)</label>
+                <input class="input" id="bt-amount" type="number" value="1000" min="10" style="width:120px;" />
+              </div>
+              <div class="field">
+                <label>定投频率</label>
+                <select class="select" id="bt-freq">
+                  <option value="weekly">每周</option>
+                  <option value="biweekly">每两周</option>
+                  <option value="monthly" selected>每月</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>回测周期</label>
+                <select class="select" id="bt-days">
+                  <option value="252">近 1 年</option>
+                  <option value="504">近 2 年</option>
+                  <option value="756" selected>近 3 年</option>
+                  <option value="0">全部历史</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>份额类型(支付宝1折)</label>
+                <select class="select" id="bt-class">
+                  <option value="A" selected>A类 (申购费0.15%)</option>
+                  <option value="C">C类 (0申购/年服务费)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>目标止盈(%)</label>
+                <input class="input" id="bt-tp" type="number" value="25" min="5" max="200" style="width:88px;" />
+              </div>
+              <button class="btn btn-primary" id="btn-run-bt">▶ 开始回测</button>
+            </div>
+
+            <div id="bt-results"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">支付宝 A类 vs C类 费率盈亏平衡计算器</h2>
+              <span class="card-sub">自动计入持有 &lt; 7 天 1.50% 惩罚性赎回费、A类 1 折申购费与 C 类按日销售服务费</span>
+            </div>
+            <div class="filter-bar">
+              <div class="field">
+                <label>计划投入金额(元)</label>
+                <input class="input" id="fee-amount" type="number" value="10000" style="width:120px;" />
+              </div>
+              <div class="field">
+                <label>A类原申购费率(%)</label>
+                <input class="input" id="fee-a-orig" type="number" step="0.1" value="1.5" style="width:105px;" />
+              </div>
+              <div class="field">
+                <label>支付宝折扣</label>
+                <select class="select" id="fee-discount">
+                  <option value="0.1" selected>1 折 (常见)</option>
+                  <option value="0.2">2 折</option>
+                  <option value="0.4">4 折</option>
+                  <option value="1.0">原价 (无折扣)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>C类年销售服务费(%)</label>
+                <input class="input" id="fee-c-svc" type="number" step="0.05" value="0.40" style="width:115px;" />
+              </div>
+              <button class="btn btn-primary" id="btn-run-fee">计算平衡天数</button>
+            </div>
+            <div id="fee-results"></div>
+          </div>
+        </section>
+
+        <!-- View 1.5: Daily Advisor & News -->
+        <section class="view" id="view-advisor">
+          <div class="card" style="padding:13px 18px;">
+            <div class="card-head" style="margin-bottom:0;">
+              <div>
+                <h2 class="card-title">每日调仓建议（量化面 × 风险费率 × 每日消息面）</h2>
+                <span class="card-sub" id="adv-news-badge">消息源加载中...</span>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <button class="btn btn-sm" id="btn-adv-upload-ss">📷 更新持仓截图</button>
+                <button class="btn btn-primary btn-sm" id="btn-refresh-news">📰 刷新今日消息</button>
+                <button class="btn btn-sm" id="btn-open-settings">⚙️ 策略与识别设置</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="kpi-grid" id="adv-kpis"></div>
+
+          <div class="card" id="adv-plan-card" style="display:none;">
+            <div class="card-head" style="margin-bottom:8px;">
+              <h2 class="card-title">今日执行要点</h2>
+              <span class="card-sub" id="adv-generated-at"></span>
+            </div>
+            <div class="warn-list" id="adv-plan-list"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">逐只基金加仓 / 减仓 / 持有建议</h2>
+              <span class="card-sub">严格计入 &lt;7 天 1.50% 惩罚费、单基金仓位与风险贡献上限、估值分位与当日消息情绪</span>
+            </div>
+            <div class="advice-grid" id="adv-cards"></div>
+          </div>
+
+          <div class="grid-21">
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title">今日财经快讯 & 赛道情绪</h2>
+                <span class="card-sub">支持新浪7×24 / 东方财富公开快讯，自动识别利好/利空与关联赛道</span>
+              </div>
+              <div class="news-list" id="adv-news-list"></div>
+            </div>
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title">手动补充今日消息 / 事件</h2>
+                <span class="card-sub">高权重纳入今日建议</span>
+              </div>
+              <div class="field" style="margin-bottom:8px;">
+                <label>消息标题 / 内容（如：美联储宣布降息25bp / 黄金税费调整）</label>
+                <textarea class="textarea" id="custom-news-title" style="min-height:70px;" placeholder="输入你关注的今日重要消息，系统会自动识别赛道与利好利空..."></textarea>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
+                <div class="field">
+                  <label>关联赛道（可选）</label>
+                  <select class="select" id="custom-news-sector">
+                    <option value="自动识别">自动识别</option>
+                    <option value="美股海外">美股海外</option>
+                    <option value="黄金避险">黄金避险</option>
+                    <option value="宽基指数">宽基指数</option>
+                    <option value="机器人AI">机器人AI</option>
+                    <option value="固收防御">固收防御</option>
+                    <option value="海外REITs">海外REITs</option>
+                    <option value="科技半导体">科技半导体</option>
+                    <option value="新能源">新能源</option>
+                    <option value="医药医疗">医药医疗</option>
+                    <option value="白酒消费">白酒消费</option>
+                    <option value="银行红利">银行红利</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>情绪倾向（可选）</label>
+                  <select class="select" id="custom-news-sent">
+                    <option value="自动识别">自动识别</option>
+                    <option value="利好">利好</option>
+                    <option value="偏多">偏多</option>
+                    <option value="中性">中性</option>
+                    <option value="偏空">偏空</option>
+                    <option value="利空">利空</option>
+                  </select>
+                </div>
+              </div>
+              <div style="display:flex;gap:8px;">
+                <button class="btn btn-primary btn-sm" id="btn-add-custom-news">＋ 加入并重算建议</button>
+                <button class="btn btn-sm" id="btn-clear-custom-news">清空手动消息</button>
+              </div>
+
+              <div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--border-subtle);">
+                <div class="card-title" style="font-size:13px;margin-bottom:8px;">历史每日建议存档</div>
+                <div id="adv-history" style="font-size:12px;"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="disclaimer">
+            免责声明：每日加减仓建议由量化因子、仓位风控规则与新闻关键词情绪综合生成，仅供研究与纪律参考，不构成任何投资建议。基金市场有风险，请结合个人资金期限与风险承受能力独立决策。
+          </div>
+        </section>
+
+        <!-- View 5: Portfolio Health & Look-through -->
+        <section class="view" id="view-portfolio">
+          <div class="card" style="padding:12px 18px;">
+            <div class="card-head" style="margin-bottom:0;">
+              <div>
+                <h2 class="card-title">我的支付宝持仓管理</h2>
+                <span class="card-sub">支持手动录入、CSV 批量导入与一键导出（数据仅保存于本机 <code>data/holdings.json</code>）</span>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="btn btn-primary btn-sm" id="btn-open-screenshot">📷 上传截图导入</button>
+                <button class="btn btn-sm" id="btn-open-add-holding">＋ 添加 / 修改持仓</button>
+                <button class="btn btn-sm" id="btn-open-import-csv">📥 导入 CSV</button>
+                <a class="btn btn-sm" href="/api/portfolio/export" download="alipay_holdings.csv" style="text-decoration:none;">📤 导出 CSV</a>
+                <button class="btn btn-sm" id="btn-reset-demo-holdings">↺ 恢复示例</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="kpi-grid" id="port-kpis"></div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">组合体检诊断与风险预警</h2>
+            </div>
+            <div class="warn-list" id="port-warnings"></div>
+          </div>
+
+          <div class="grid-21">
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title">组合模拟净值 vs 沪深300</h2>
+                <div class="legend-inline">
+                  <span><i class="leg-dot" style="background:#3b82f6"></i>当前组合</span>
+                  <span><i class="leg-dot" style="background:#94a3b8"></i>沪深300基准</span>
+                </div>
+              </div>
+              <div class="chart-box" id="chart-port-curve"></div>
+            </div>
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title">赛道分布占比</h2>
+              </div>
+              <div class="chart-box" id="chart-port-donut"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">持仓明细与智能再平衡建议</h2>
+              <span class="card-sub">同时展示 风险平价(Risk Parity) 与 最大夏普(Max Sharpe) 建议调仓金额</span>
+            </div>
+            <div class="table-wrap" id="port-holdings-table"></div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title">底层重仓A股穿透分析（Look-through）</h2>
+                <span class="card-sub">避免买多只基金其实全押同一批股票</span>
+              </div>
+              <div class="table-wrap" id="port-lookthrough"></div>
+            </div>
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title">持仓基金日收益相关性热力图</h2>
+                <span class="card-sub">越红相关性越高（&gt;0.88 属于重复配置）</span>
+              </div>
+              <div class="chart-box" id="chart-port-corr"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">组合优化方案对比</h2>
+            </div>
+            <div class="table-wrap" id="port-opt-table"></div>
+          </div>
+        </section>
+
+        <!-- View 6: Fund Compare -->
+        <section class="view" id="view-compare">
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">基金横向对比（最多 5 只）</h2>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <select class="select" id="cmp-days">
+                  <option value="252">近 1 年</option>
+                  <option value="504" selected>近 2 年</option>
+                  <option value="756">近 3 年</option>
+                </select>
+                <button class="btn btn-sm" id="btn-clear-compare">清空对比</button>
+              </div>
+            </div>
+            <div class="preset-bar" id="cmp-chips"></div>
+            <div id="cmp-content"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Fund Detail Drawer -->
+  <div class="modal-backdrop" id="fund-drawer-bg">
+    <div class="drawer" id="fund-drawer-content"></div>
+  </div>
+
+  <!-- Stock Reverse Lookup Modal -->
+  <div class="center-modal" id="stock-modal-bg">
+    <div class="modal-box" id="stock-modal-content" style="width:min(640px,96vw);"></div>
+  </div>
+
+  <!-- Add / Edit Holding Modal -->
+  <div class="center-modal" id="holding-modal-bg">
+    <div class="modal-box">
+      <div class="drawer-head" style="margin-bottom:14px;">
+        <h3 style="margin:0;">添加 / 更新支付宝基金持仓</h3>
+        <button class="btn btn-ghost btn-sm" onclick="window.App.closeModals()">✕</button>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <div class="field">
+          <label>基金代码（6位）</label>
+          <input class="input" id="hm-code" placeholder="如 005827" />
+        </div>
+        <div class="field">
+          <label>份额类型</label>
+          <select class="select" id="hm-class">
+            <option value="A">A类</option>
+            <option value="C">C类</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>持有份额</label>
+          <input class="input" id="hm-shares" type="number" step="0.01" placeholder="如 5000" />
+        </div>
+        <div class="field">
+          <label>或按当前金额折算(元)</label>
+          <input class="input" id="hm-amount" type="number" step="0.01" placeholder="支付宝持有金额" />
+        </div>
+        <div class="field">
+          <label>持仓成本净值</label>
+          <input class="input" id="hm-cost" type="number" step="0.0001" placeholder="留空或填下方收益" />
+        </div>
+        <div class="field">
+          <label>或直接填持有收益(元)</label>
+          <input class="input" id="hm-pnl" type="number" step="0.01" placeholder="如 -8.86 或 +7.58" />
+        </div>
+        <div class="field">
+          <label>已持有天数</label>
+          <input class="input" id="hm-days" type="number" value="90" min="0" />
+        </div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:18px;">
+        <button class="btn" onclick="window.App.closeModals()">取消</button>
+        <button class="btn btn-primary" id="btn-save-holding">保存持仓</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Screenshot Upload & OCR Confirm Modal -->
+  <div class="center-modal" id="ss-modal-bg">
+    <div class="modal-box" style="width:min(820px,96vw);max-height:92vh;overflow-y:auto;">
+      <div class="drawer-head" style="margin-bottom:12px;">
+        <div>
+          <h3 style="margin:0;">📷 上传支付宝 / 养基宝持仓截图</h3>
+          <div class="muted" style="font-size:12px;margin-top:3px;">默认使用本机 <b>Windows 中文 OCR</b>（免费离线，支持一次选多张截图），也可在设置里启用 Gemini / OpenAI 视觉模型。</div>
+        </div>
+        <button class="btn btn-ghost btn-sm" onclick="window.App.closeModals()">✕</button>
+      </div>
+
+      <div class="dropzone" id="ss-dropzone">
+        <div style="font-size:14px;font-weight:600;margin-bottom:4px;">点击选择图片，或直接拖拽截图到这里</div>
+        <div class="muted" style="font-size:12px;">支持 JPG / PNG / WebP · 可同时上传多张（例如长列表分成上下两张截）</div>
+        <input type="file" id="ss-file-input" accept="image/*" multiple style="display:none;" />
+      </div>
+      <div class="thumb-row" id="ss-thumbs"></div>
+
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px;">
+        <button class="btn btn-primary" id="btn-ss-parse" disabled>🔍 开始识别截图</button>
+        <span class="muted" id="ss-status" style="font-size:12px;"></span>
+      </div>
+
+      <div id="ss-preview-wrap"></div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:16px;flex-wrap:wrap;">
+        <div class="muted" style="font-size:11.5px;">导入前请核对基金代码、A/C 类、金额与持有天数。</div>
+        <div style="display:flex;gap:8px;">
+          <button class="btn" onclick="window.App.closeModals()">取消</button>
+          <button class="btn" id="btn-ss-apply-merge" disabled>合并更新持仓</button>
+          <button class="btn btn-primary" id="btn-ss-apply-replace" disabled>覆盖全部持仓</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="center-modal" id="settings-modal-bg">
+    <div class="modal-box">
+      <div class="drawer-head" style="margin-bottom:12px;">
+        <h3 style="margin:0;">⚙️ 策略与截图识别设置</h3>
+        <button class="btn btn-ghost btn-sm" onclick="window.App.closeModals()">✕</button>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <div class="field">
+          <label>每日参考加减仓预算(元)</label>
+          <input class="input" id="set-budget" type="number" min="10" value="100" />
+        </div>
+        <div class="field">
+          <label>止盈触发线(%)</label>
+          <input class="input" id="set-tp" type="number" min="5" max="200" value="15" />
+        </div>
+        <div class="field">
+          <label>个人风险偏好</label>
+          <select class="select" id="set-risk">
+            <option value="conservative">稳健保守（单基金≤22%）</option>
+            <option value="balanced" selected>均衡配置（单基金≤26%）</option>
+            <option value="aggressive">积极进取（单基金≤32%）</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>截图识别引擎</label>
+          <select class="select" id="set-provider">
+            <option value="local_ocr">本机 Windows 中文 OCR (免费离线)</option>
+            <option value="gemini">Gemini Vision API (可选)</option>
+            <option value="openai">OpenAI 兼容 Vision API (可选)</option>
+          </select>
+        </div>
+        <div class="field" style="grid-column:1 / -1;">
+          <label>Vision API Key（仅使用云端视觉模型时填写，保存在本机）</label>
+          <input class="input" id="set-apikey" type="password" placeholder="留空表示不修改；本机 OCR 无需填写" />
+        </div>
+        <div class="field">
+          <label>自定义 Base URL（OpenAI兼容可选）</label>
+          <input class="input" id="set-baseurl" placeholder="如 https://api.openai.com/v1" />
+        </div>
+        <div class="field">
+          <label>模型名称（可选）</label>
+          <input class="input" id="set-model" placeholder="如 gemini-2.5-flash / gpt-4o-mini" />
+        </div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:18px;">
+        <button class="btn" onclick="window.App.closeModals()">取消</button>
+        <button class="btn btn-primary" id="btn-save-settings">保存设置</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Import CSV Modal -->
+  <div class="center-modal" id="csv-modal-bg">
+    <div class="modal-box">
+      <div class="drawer-head" style="margin-bottom:12px;">
+        <h3 style="margin:0;">批量导入支付宝持仓 (CSV)</h3>
+        <button class="btn btn-ghost btn-sm" onclick="window.App.closeModals()">✕</button>
+      </div>
+      <p class="muted" style="font-size:12px;margin-top:0;">
+        每行格式：<code>基金代码,持有份额,成本净值,A或C,持有天数</code>（可包含表头，将覆盖当前列表）
+      </p>
+      <textarea class="textarea" id="csv-input" placeholder="code,shares,cost_nav,share_class,hold_days&#10;005827,4500,1.88,A,420&#10;007300,3000,1.52,C,48"></textarea>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+        <button class="btn" onclick="window.App.closeModals()">取消</button>
+        <button class="btn btn-primary" id="btn-confirm-csv">确认导入</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-wrap" id="toast-wrap"></div>
+
+  <script src="/charts.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
