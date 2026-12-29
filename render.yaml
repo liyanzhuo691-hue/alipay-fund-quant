@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: alipay-fund-quant
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: CLOUD
+        value: "1"
+      - key: APP_PASSWORD
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false
