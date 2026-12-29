@@ -29,19 +29,22 @@
           <span class="nav-ico">📊</span>市场总览
         </button>
         <button class="nav-item" data-view="advisor">
-          <span class="nav-ico">🗓️</span>每日调仓与消息
+          <span class="nav-ico">🗓️</span>每日调仓
+        </button>
+        <button class="nav-item" data-view="news">
+          <span class="nav-ico">📰</span>财经快讯
         </button>
         <button class="nav-item" data-view="portfolio">
-          <span class="nav-ico">💼</span>持仓体检与穿透
+          <span class="nav-ico">💼</span>持仓体检
         </button>
         <button class="nav-item" data-view="funds">
           <span class="nav-ico">🎯</span>智能选基
         </button>
         <button class="nav-item" data-view="stocks">
-          <span class="nav-ico">🧭</span>A股选股 / 以股选基
+          <span class="nav-ico">🧭</span>A股选股
         </button>
         <button class="nav-item" data-view="backtest">
-          <span class="nav-ico">⏳</span>定投回测与费率
+          <span class="nav-ico">⏳</span>定投与费率
         </button>
         <button class="nav-item" data-view="compare">
           <span class="nav-ico">⚖️</span>基金对比
@@ -406,6 +409,96 @@
           </div>
         </section>
 
+        <!-- View 1.8: Standalone News Flash -->
+        <section class="view" id="view-news">
+          <div class="card" style="padding:13px 16px;">
+            <div class="card-head" style="margin-bottom:0;">
+              <div>
+                <h2 class="card-title">实时财经快讯中心</h2>
+                <span class="card-sub" id="news-page-badge">正在加载最新快讯...</span>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="btn btn-primary btn-sm" id="btn-news-page-refresh">🔄 刷新实时快讯</button>
+                <button class="btn btn-sm" id="btn-news-to-advisor">🗓️ 查看调仓建议</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="kpi-grid" id="news-page-kpis"></div>
+
+          <div class="card">
+            <div class="card-head" style="margin-bottom:10px;">
+              <h2 class="card-title">赛道消息情绪一览</h2>
+              <span class="card-sub">点击赛道标签快速筛选快讯</span>
+            </div>
+            <div class="preset-bar" id="news-sector-pills" style="margin-bottom:10px;"></div>
+            <div class="filter-bar" style="margin-bottom:0;">
+              <div class="field" style="flex:1;min-width:160px;">
+                <label>关键词搜索</label>
+                <input class="input" id="news-search" placeholder="搜 黄金 / 美联储 / 机器人 / 沪深300..." />
+              </div>
+              <div class="field" style="min-width:120px;">
+                <label>情绪筛选</label>
+                <select class="select" id="news-sent-filter">
+                  <option value="全部">全部情绪</option>
+                  <option value="bull">利好 / 偏多</option>
+                  <option value="neutral">中性</option>
+                  <option value="bear">偏空 / 利空</option>
+                </select>
+              </div>
+              <button class="btn btn-sm" id="btn-news-reset-filter">重置筛选</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">快讯列表 <span class="dim" id="news-filtered-count" style="font-weight:400;font-size:12px;"></span></h2>
+              <span class="card-sub">点击标题可查看原文</span>
+            </div>
+            <div class="news-list-full" id="news-full-list"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">补充今日消息 / 事件（高权重影响调仓建议）</h2>
+            </div>
+            <div class="field" style="margin-bottom:8px;">
+              <textarea class="textarea" id="np-custom-title" style="min-height:66px;" placeholder="例如：美联储释放降息信号 / 某某行业出台利好政策..."></textarea>
+            </div>
+            <div class="filter-bar" style="margin-bottom:0;">
+              <div class="field">
+                <label>关联赛道</label>
+                <select class="select" id="np-custom-sector">
+                  <option value="自动识别">自动识别</option>
+                  <option value="美股海外">美股海外</option>
+                  <option value="黄金避险">黄金避险</option>
+                  <option value="宽基指数">宽基指数</option>
+                  <option value="机器人AI">机器人AI</option>
+                  <option value="固收防御">固收防御</option>
+                  <option value="海外REITs">海外REITs</option>
+                  <option value="科技半导体">科技半导体</option>
+                  <option value="新能源">新能源</option>
+                  <option value="医药医疗">医药医疗</option>
+                  <option value="白酒消费">白酒消费</option>
+                  <option value="银行红利">银行红利</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>情绪倾向</label>
+                <select class="select" id="np-custom-sent">
+                  <option value="自动识别">自动识别</option>
+                  <option value="利好">利好</option>
+                  <option value="偏多">偏多</option>
+                  <option value="中性">中性</option>
+                  <option value="偏空">偏空</option>
+                  <option value="利空">利空</option>
+                </select>
+              </div>
+              <button class="btn btn-primary btn-sm" id="btn-np-add-custom">＋ 发布并重算建议</button>
+            </div>
+          </div>
+        </section>
+
         <!-- View 5: Portfolio Health & Look-through -->
         <section class="view" id="view-portfolio">
           <div class="card" style="padding:12px 18px;">
@@ -669,6 +762,16 @@
       </div>
     </div>
   </div>
+
+  <!-- Mobile Fixed Bottom Navigation Bar -->
+  <nav class="mobile-tabbar" aria-label="移动端导航">
+    <button class="m-tab active" data-view="overview"><span class="m-ico">📊</span><span>总览</span></button>
+    <button class="m-tab" data-view="advisor"><span class="m-ico">🗓️</span><span>建议</span></button>
+    <button class="m-tab" data-view="news"><span class="m-ico">📰</span><span>快讯</span></button>
+    <button class="m-tab" data-view="portfolio"><span class="m-ico">💼</span><span>持仓</span></button>
+    <button class="m-tab" data-view="funds"><span class="m-ico">🎯</span><span>选基</span></button>
+    <button class="m-tab" data-view="backtest"><span class="m-ico">⏳</span><span>定投</span></button>
+  </nav>
 
   <div class="toast-wrap" id="toast-wrap"></div>
 
