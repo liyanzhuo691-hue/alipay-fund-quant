@@ -1,0 +1,17 @@
+{
+  "name": "支付宝基金量化工作台",
+  "short_name": "基金量化",
+  "description": "A股与支付宝公募基金选基、定投回测、持仓穿透与每日调仓建议",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b101b",
+  "theme_color": "#1677ff",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
