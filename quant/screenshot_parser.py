@@ -17,7 +17,7 @@ import tempfile
 import urllib.request
 from typing import Any, Dict, List, Optional, Tuple
 
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BASE_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OCR_SCRIPT = os.path.join(BASE_DIR, "quant", "win_ocr.ps1")
 
 
