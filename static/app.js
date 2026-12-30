@@ -708,9 +708,52 @@ window.App = (function () {
     });
   }
 
+  // ---------------- LOCAL STORAGE AUTO-BACKUP (survives Render free-tier resets) ----------------
+  const BACKUP_KEY = "alipay_quant_state_v1";
+
+  function readLocalBackup() {
+    try {
+      const raw = localStorage.getItem(BACKUP_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (_) { return null; }
+  }
+
+  function saveLocalBackup(patch = {}) {
+    try {
+      const cur = readLocalBackup() || {};
+      const next = { ...cur, ...patch, updated_at: new Date().toISOString() };
+      localStorage.setItem(BACKUP_KEY, JSON.stringify(next));
+    } catch (_) {}
+  }
+
+  async function syncBackupOnInit() {
+    try {
+      const port = await api("/api/portfolio");
+      const backup = readLocalBackup();
+      if (port.is_default_holdings && backup && Array.isArray(backup.holdings) && backup.holdings.length > 0) {
+        const restored = await api("/api/sync/restore", {
+          method: "POST",
+          body: JSON.stringify({
+            holdings: backup.holdings,
+            watchlist: backup.watchlist,
+            custom_news: backup.custom_news,
+            prefs: backup.prefs,
+          }),
+        });
+        state.portfolio = restored;
+        toast(`已自动恢复你手机/浏览器保存的 ${restored.restored_count} 只持仓（云端重启不丢失）`, "ok");
+      } else if (!port.is_default_holdings && Array.isArray(port.raw_holdings)) {
+        saveLocalBackup({ holdings: port.raw_holdings });
+      }
+    } catch (_) {}
+  }
+
   // ---------------- PORTFOLIO ----------------
   async function loadPortfolio() {
     state.portfolio = await api("/api/portfolio");
+    if (!state.portfolio.is_default_holdings && Array.isArray(state.portfolio.raw_holdings)) {
+      saveLocalBackup({ holdings: state.portfolio.raw_holdings });
+    }
     renderPortfolio();
   }
 
@@ -1239,6 +1282,7 @@ window.App = (function () {
         body: JSON.stringify({ items: valid, mode }),
       });
       state.portfolio = res;
+      if (Array.isArray(res.raw_holdings)) saveLocalBackup({ holdings: res.raw_holdings });
       closeModals();
       toast(`已${mode === "replace" ? "覆盖" : "合并"}导入 ${res.imported_count} 只持仓基金！`, "ok");
       if (state.view === "advisor") await loadAdvisor();
@@ -1283,6 +1327,7 @@ window.App = (function () {
   async function toggleWatch(code, refreshDrawer = false) {
     const res = await api("/api/watchlist", { method: "POST", body: JSON.stringify({ action: "toggle", code }) });
     state.watchlist = new Set(res.codes);
+    saveLocalBackup({ watchlist: res.codes });
     state.fundList.forEach((f) => { f.in_watchlist = state.watchlist.has(f.code); });
     toast(state.watchlist.has(code) ? `已将 ${code} 加入自选` : `已移出自选 ${code}`, "ok");
     if (state.view === "funds") renderFundsTable();
@@ -1332,6 +1377,7 @@ window.App = (function () {
       method: "POST",
       body: JSON.stringify({ action: "delete", code }),
     });
+    if (Array.isArray(state.portfolio.raw_holdings)) saveLocalBackup({ holdings: state.portfolio.raw_holdings });
     renderPortfolio();
     toast(`已删除持仓 ${code}`, "ok");
   }
@@ -1537,18 +1583,22 @@ window.App = (function () {
     };
     $("btn-save-settings").onclick = async () => {
       try {
+        const prefs = {
+          daily_budget: Number($("set-budget").value || 100),
+          take_profit_pct: Number($("set-tp").value || 15) / 100,
+          risk_profile: $("set-risk").value,
+        };
         await api("/api/settings", {
           method: "POST",
           body: JSON.stringify({
-            daily_budget: Number($("set-budget").value || 100),
-            take_profit_pct: Number($("set-tp").value || 15) / 100,
-            risk_profile: $("set-risk").value,
+            ...prefs,
             vision_provider: $("set-provider").value,
             vision_api_key: $("set-apikey").value.trim(),
             vision_base_url: $("set-baseurl").value.trim(),
             vision_model: $("set-model").value.trim(),
           }),
         });
+        saveLocalBackup({ prefs });
         closeModals();
         toast("设置已保存并重新生成建议", "ok");
         if (state.view === "advisor") await loadAdvisor();
@@ -1557,6 +1607,7 @@ window.App = (function () {
 
     $("btn-reset-demo-holdings").onclick = async () => {
       state.portfolio = await api("/api/portfolio/holdings", { method: "POST", body: JSON.stringify({ action: "reset_demo" }) });
+      try { const cur = readLocalBackup() || {}; delete cur.holdings; localStorage.setItem(BACKUP_KEY, JSON.stringify(cur)); } catch (_) {}
       renderPortfolio();
       toast("已恢复示例支付宝持仓", "ok");
     };
@@ -1576,6 +1627,7 @@ window.App = (function () {
           method: "POST",
           body: JSON.stringify({ action: "upsert", item }),
         });
+        if (Array.isArray(state.portfolio.raw_holdings)) saveLocalBackup({ holdings: state.portfolio.raw_holdings });
         closeModals();
         renderPortfolio();
         toast(`已保存持仓 ${item.code}`, "ok");
@@ -1587,6 +1639,7 @@ window.App = (function () {
           method: "POST",
           body: JSON.stringify({ action: "import_csv", csv: $("csv-input").value }),
         });
+        if (Array.isArray(state.portfolio.raw_holdings)) saveLocalBackup({ holdings: state.portfolio.raw_holdings });
         closeModals();
         renderPortfolio();
         toast("CSV 持仓导入成功", "ok");
@@ -1629,6 +1682,7 @@ window.App = (function () {
         };
       }
     } catch (_) {}
+    await syncBackupOnInit();
     await loadPresets();
     await loadOverview();
     await runFundScreen(); // pre-populate backtest fund dropdown & cache
