@@ -7,7 +7,10 @@ import json
 import re
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
 from typing import Any, Dict, List, Tuple
+
+AUTO_REFRESH_TTL_SECONDS = 1800  # 30 分钟内复用缓存，超过或无缓存则自动联网更新
 
 from .storage import load_custom_news, load_news_cache, save_news_cache
 
@@ -139,6 +142,44 @@ def _fetch_eastmoney_news(limit: int = 20) -> List[Dict[str, Any]]:
     return items
 
 
+def _fetch_google_news_rss(limit: int = 20) -> List[Dict[str, Any]]:
+    """Overseas-friendly Chinese finance RSS fallback (works reliably on Render/Railway)."""
+    q = urllib.parse.quote("A股 OR 沪深300 OR 黄金 OR 标普500 OR 美联储 OR 机器人")
+    url = f"https://news.google.com/rss/search?q={q}&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+    req = urllib.request.Request(url, headers=_HEADERS)
+    with urllib.request.urlopen(req, timeout=5.0) as resp:
+        xml_bytes = resp.read()
+    root = ET.fromstring(xml_bytes)
+    items: List[Dict[str, Any]] = []
+    for node in root.findall(".//item")[:limit]:
+        title = (node.findtext("title") or "").strip()
+        if not title:
+            continue
+        # Remove trailing " - 媒体名" suffix into source label
+        src = "Google财经"
+        if " - " in title:
+            title, tail = title.rsplit(" - ", 1)
+            src = tail.strip()[:16] or src
+        link = (node.findtext("link") or "").strip()
+        pub = (node.findtext("pubDate") or "").strip()
+        # Trim verbose RFC822 timezone for compact mobile display
+        pub = re.sub(r"\s+GMT|\s+\+\d{4}", "", pub)[-18:].strip()
+        items.append(enrich_news_item(title, src, pub, "", link))
+    return items
+
+
+def _cache_is_stale(cache: Dict[str, Any]) -> bool:
+    if not cache or not cache.get("items"):
+        return True
+    ts = cache.get("last_updated_ts")
+    if not ts:
+        return True
+    try:
+        return (_dt.datetime.now().timestamp() - float(ts)) >= AUTO_REFRESH_TTL_SECONDS
+    except Exception:
+        return True
+
+
 def _demo_daily_news() -> List[Dict[str, Any]]:
     today = _dt.date.today().isoformat()
     raw = [
@@ -164,17 +205,33 @@ def get_daily_news(force_refresh: bool = False) -> Dict[str, Any]:
     updated = cache.get("last_updated", _dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
     msg = ""
 
-    if force_refresh:
+    if force_refresh or _cache_is_stale(cache):
         live_items: List[Dict[str, Any]] = []
         errs = []
+        ok_sources = []
         try:
-            live_items.extend(_fetch_sina_7x24(40))
+            s_items = _fetch_sina_7x24(40)
+            if s_items:
+                live_items.extend(s_items)
+                ok_sources.append(f"新浪7x24({len(s_items)})")
         except Exception as e:
             errs.append(f"新浪7x24:{type(e).__name__}")
         try:
-            live_items.extend(_fetch_eastmoney_news(30))
+            e_items = _fetch_eastmoney_news(30)
+            if e_items:
+                live_items.extend(e_items)
+                ok_sources.append(f"东方财富({len(e_items)})")
         except Exception as e:
             errs.append(f"东方财富:{type(e).__name__}")
+        # Always try overseas-friendly RSS if domestic feeds returned too few items (e.g. Render cloud IP)
+        if len(live_items) < 10:
+            try:
+                g_items = _fetch_google_news_rss(25)
+                if g_items:
+                    live_items.extend(g_items)
+                    ok_sources.append(f"Google财经RSS({len(g_items)})")
+            except Exception as e:
+                errs.append(f"GoogleRSS:{type(e).__name__}")
 
         if live_items:
             # Deduplicate by title prefix
@@ -187,9 +244,10 @@ def get_daily_news(force_refresh: bool = False) -> Dict[str, Any]:
                     dedup.append(it)
             base_items = dedup[:60]
             source = "live"
-            updated = _dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            save_news_cache({"last_updated": updated, "items": base_items})
-            msg = f"已实时拉取 {len(base_items)} 条今日财经快讯" + (f"（部分源异常: {'、'.join(errs)}）" if errs else "")
+            now_dt = _dt.datetime.now()
+            updated = now_dt.strftime("%Y-%m-%d %H:%M:%S")
+            save_news_cache({"last_updated": updated, "last_updated_ts": now_dt.timestamp(), "items": base_items})
+            msg = f"已实时更新 {len(base_items)} 条快讯 [{'+'.join(ok_sources)}]" + (f"（异常: {'、'.join(errs)}）" if errs else "")
         else:
             err_detail = f"（{'、'.join(errs)}）" if errs else ""
             if cache.get("items"):
