@@ -1,13 +1,28 @@
 # 支付宝 A股基金量化工作台
 
-面向支付宝 / 蚂蚁财富场外公募基金投资者的本地量化分析工具，**纯 Python 标准库后端 + 零外部 CDN 依赖前端**，开箱即用，兼容 Python 3.15 及以上版本。
+面向支付宝 / 蚂蚁财富场外公募基金投资者的量化分析工具，**纯 Python 标准库后端 + 零外部 CDN 依赖前端 + 手机端底部导航适配**。
 
-## 快速启动
+## 零安装使用方式（推荐给朋友！）
+
+### 方式 A：一键免费云端部署（不用装 Python，手机电脑都能用）
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/liyanzhuo691-hue/alipay-fund-quant)
+
+1. 点击上方 **Deploy to Render** 按钮（用 GitHub 登录）。
+2. 填入你自己专属的 **`APP_PASSWORD`**（登录密码，保护个人持仓隐私；可选填入免费的 `GEMINI_API_KEY` 用于秒级截图识别）。
+3. 等 2 分钟拿到专属 `https://xxx.onrender.com` 网址，手机打开并「添加到主屏幕」即可像 App 一样使用，**各自数据完全隔离**。
+
+### 方式 B：Windows 免安装 EXE 版（不用装 Python，双击即用）
+
+前往本仓库 **[Releases](https://github.com/liyanzhuo691-hue/alipay-fund-quant/releases)** 页面下载 `AlipayFundQuant.exe`，双击后自动弹出浏览器使用；持仓数据自动保存在同目录的 `data/` 文件夹下。
+
+## 本地源码启动（开发者）
 
 - **方式一（推荐）**：双击 `start.bat` 一键启动服务并打开浏览器。
-- **方式二（命令行）**：
+- **方式二（局域网手机访问）**：双击 `start_lan.bat`（仅限可信家庭 Wi-Fi / 个人热点）。
+- **方式三（命令行）**：
   ```powershell
-  python app.py 8765
+  python app.py 8765 --open
   ```
   浏览器访问 `http://127.0.0.1:8765`。
 
