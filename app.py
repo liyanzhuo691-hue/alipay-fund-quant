@@ -27,6 +27,7 @@ from quant.screener import FUND_PRESETS, STOCK_PRESETS, screen_funds, screen_sto
 from quant.screenshot_parser import parse_holding_screenshot
 from quant.storage import (
     DEFAULT_HOLDINGS,
+    has_holdings_file,
     load_custom_news,
     load_holdings,
     load_settings,
@@ -37,7 +38,7 @@ from quant.storage import (
     save_watchlist,
 )
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+BASE_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 
 STORE = MarketDataStore()
@@ -284,6 +285,7 @@ class QuantHTTPHandler(BaseHTTPRequestHandler):
                 holdings = load_holdings()
                 res = analyze_portfolio(holdings, STORE.funds, STORE.benchmark_series, STORE.risk_free_rate)
                 res["raw_holdings"] = holdings
+                res["is_default_holdings"] = not has_holdings_file()
                 _json_response(self, res)
                 return
 
@@ -660,6 +662,52 @@ class QuantHTTPHandler(BaseHTTPRequestHandler):
                 _json_response(self, {"ok": True, "settings": safe})
                 return
 
+            if path == "/api/sync/restore":
+                restored_h = 0
+                raw_h = body.get("holdings")
+                if isinstance(raw_h, list) and raw_h:
+                    clean_h = []
+                    for item in raw_h:
+                        code = str(item.get("code", "")).strip()
+                        if not re.fullmatch(r"\d{6}", code):
+                            continue
+                        STORE.add_or_lookup_fund(code)
+                        shares = float(item.get("shares", 0) or 0)
+                        if shares <= 0:
+                            continue
+                        latest_nav = STORE.funds[code]["metrics"]["latest_nav"]
+                        clean_h.append({
+                            "code": code,
+                            "shares": round(shares, 4),
+                            "cost_nav": float(item.get("cost_nav", latest_nav) or latest_nav),
+                            "share_class": "C" if str(item.get("share_class", "A")).upper() == "C" else "A",
+                            "hold_days": int(item.get("hold_days", 90) or 0),
+                        })
+                    if clean_h:
+                        save_holdings(clean_h)
+                        restored_h = len(clean_h)
+                if isinstance(body.get("watchlist"), list):
+                    save_watchlist([str(c) for c in body["watchlist"]])
+                if isinstance(body.get("custom_news"), list) and body["custom_news"]:
+                    save_custom_news(body["custom_news"][:40])
+                if isinstance(body.get("prefs"), dict):
+                    cfg = load_settings()
+                    p = body["prefs"]
+                    if "daily_budget" in p:
+                        cfg["daily_budget"] = max(10.0, float(p["daily_budget"]))
+                    if "take_profit_pct" in p:
+                        cfg["take_profit_pct"] = max(0.05, min(2.0, float(p["take_profit_pct"])))
+                    if p.get("risk_profile") in ("conservative", "balanced", "aggressive"):
+                        cfg["risk_profile"] = p["risk_profile"]
+                    save_settings(cfg)
+                cur_h = load_holdings()
+                res = analyze_portfolio(cur_h, STORE.funds, STORE.benchmark_series, STORE.risk_free_rate)
+                res["raw_holdings"] = cur_h
+                res["is_default_holdings"] = not has_holdings_file()
+                res["restored_count"] = restored_h
+                _json_response(self, res)
+                return
+
             if path == "/api/portfolio/holdings":
                 action = str(body.get("action", "replace"))
                 if action == "reset_demo":
@@ -782,7 +830,8 @@ def run_server(host: str = "127.0.0.1", port: int = 8765, open_browser: bool = F
 
 if __name__ == "__main__":
     p = int(os.environ.get("PORT", "8765"))
-    open_b = "--open" in sys.argv
+    is_frozen = bool(getattr(sys, "frozen", False))
+    open_b = "--open" in sys.argv or (is_frozen and not os.environ.get("PORT"))
     lan_mode = "--lan" in sys.argv or bool(os.environ.get("PORT")) or os.environ.get("CLOUD") == "1"
     for arg in sys.argv[1:]:
         if arg.isdigit():
