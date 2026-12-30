@@ -4,12 +4,16 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import threading
 from typing import Any, Dict, List
 
 _LOCK = threading.Lock()
 
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if getattr(sys, "frozen", False):
+    BASE_DIR = os.path.dirname(os.path.abspath(sys.executable))
+else:
+    BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.environ.get("DATA_DIR") or os.path.join(BASE_DIR, "data")
 
 
@@ -45,6 +49,10 @@ DEFAULT_HOLDINGS: List[Dict[str, Any]] = [
     {"code": "007300", "shares": 3000.0, "cost_nav": 1.52, "share_class": "C", "hold_days": 48},
     {"code": "001975", "shares": 6500.0, "cost_nav": 1.18, "share_class": "A", "hold_days": 510},
 ]
+
+
+def has_holdings_file() -> bool:
+    return os.path.exists(os.path.join(DATA_DIR, "holdings.json"))
 
 
 def load_holdings() -> List[Dict[str, Any]]:
